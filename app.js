@@ -2,7 +2,7 @@
 /* Wedding Planner: budget, functions, guest list and checklist for both families.
    Plain JavaScript, no build step. The plan is saved in this browser straight away and, with a GitHub token,
    in a private repo as data/wedding.json (merged by id, newest change wins, so several phones can edit). */
-const APP_VERSION = '2026-11-21.2'; // keep in step with CACHE in sw.js
+const APP_VERSION = '2026-12-22.1'; // keep in step with CACHE in sw.js
 const C = window.CATALOG;
 
 /* ---------- small helpers ---------- */
@@ -242,7 +242,7 @@ function applyTier() {
 }
 
 /* ---------- navigation ---------- */
-const PLAN_VIEWS = ['home', 'functions', 'fn', 'budget', 'guests', 'tasks'];
+const PLAN_VIEWS = ['home', 'functions', 'fn', 'budget', 'guests', 'tasks', 'invite'];
 function showView(v, opts = {}) {
   let redirected = false;
   if (!hasPlan() && PLAN_VIEWS.includes(v)) {
@@ -264,7 +264,7 @@ function showView(v, opts = {}) {
 function render() {
   renderHeader();
   ({ home: renderHome, functions: renderFunctions, fn: renderFnItems, budget: renderBudget, guests: renderGuests,
-    tasks: renderTasks, settings: renderSettingsDynamic }[ui.view] || (() => {}))();
+    tasks: renderTasks, invite: renderInvite, settings: renderSettingsDynamic }[ui.view] || (() => {}))();
 }
 function renderHeader() {
   const b = inf('bride'), g = inf('groom'), d = inf('date');
@@ -630,6 +630,122 @@ function createPlan() {
   dirty++; save(); scheduleSync();
   showView('home');
   toast('Your wedding plan is ready', 'ok');
+}
+
+/* ---------- INVITE (wording of the wedding video) ----------
+   Stored as info fields named "iv.<field>" / "iv.<function key>.<field>", so they merge field by field and survive
+   phones still running an older version of the app. Dates and times are the functions' own (the same as in
+   Functions). tools/wedding_details.py in the repo turns this into the video's text; keep IV_TEXT, IV_OFF and the
+   suggestions below in step with it. */
+const IV_TEXT = { // function key -> [Hindi heading, title in the video]
+  roka: ['रोका', 'Roka'], sagai: ['सगाई', 'Sagai'], tilak: ['तिलक समारोह', 'Tilak'], prewed: ['', 'Pre-wedding Shoot'],
+  katha: ['सत्यनारायण कथा', 'Satyanarayan Katha'], matkor: ['मटकोर', 'Matkor'], madwa: ['मड़वा की रस्म', 'Madwa'],
+  haldi: ['हल्दी की रस्म', 'Haldi'], mehendi: ['मेहंदी की रस्म', 'Mehendi'], sangeet: ['संगीत संध्या', 'Sangeet'],
+  bhaat: ['भात की रस्म', 'Bhaat'], bachelor: ['', 'Bachelor Party'], baraat: ['सेहराबंदी एवं बारात', 'Baraat'],
+  wedding: ['शुभ विवाह', 'Wedding'], vidaai: ['विदाई', 'Vidaai'], griha: ['गृह प्रवेश', 'Griha Pravesh'],
+  reception: ['प्रीतिभोज', 'Reception'], chauthari: ['चौठारी', 'Chauthari'],
+};
+// Left out of the video unless ticked: not for guests, already done, or the reception.
+const IV_OFF = ['roka', 'sagai', 'prewed', 'bachelor', 'vidaai', 'griha', 'reception', 'chauthari'];
+const ivGet = k => db.info['iv.' + k];
+const ivOn = key => { const v = ivGet(key + '.on'); return typeof v === 'boolean' ? v : !IV_OFF.includes(key); };
+const firstName = s => { const w = String(s || '').trim().split(/\s+/)[0] || ''; return w ? w[0].toUpperCase() + w.slice(1) : ''; };
+const ivTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${pad(m || 0)} ${h < 12 ? 'AM' : 'PM'} onwards`; };
+const whoseHome = ev => ev.host === 'bride' ? "Bride's home" : ev.host === 'groom' ? "Groom's home" : ev.name;
+// Functions grouped as the video shows them: one entry per function, with both homes' records together.
+function ivGroups() {
+  const m = new Map();
+  sortedEvents().forEach(ev => { const k = ev.key || ev.id; if (!m.has(k)) m.set(k, []); m.get(k).push(ev); });
+  return [...m.entries()].map(([key, evs]) => ({ key, evs, name: FN[key] ? FN[key].name : evs[0].name }));
+}
+function ivAutoVenue(g) {
+  const city = inf('city'), withCity = v => city && !v.toLowerCase().includes(city.toLowerCase()) ? `${v}, ${city}` : v;
+  const named = g.evs.filter(e => (e.venue || '').trim());
+  if (named.length) {
+    const uniq = [...new Set(named.map(e => e.venue.trim()))];
+    return uniq.length === 1 ? [withCity(uniq[0])] : named.map(e => `${whoseHome(e)}: ${e.venue.trim()}`);
+  }
+  if (g.key === 'wedding' || g.evs.every(e => e.host === 'both')) return [withCity(inf('venue') || 'Venue to be announced')];
+  if (g.evs.length > 1) return [withCity('At both family residences')];
+  return [withCity(g.evs[0].host === 'groom' ? "Groom's residence" : "Bride's residence")];
+}
+const ivLines = v => String(v || '').split('\n').map(x => x.trim()).filter(Boolean);
+// What the video will say for one function (the same rules as tools/wedding_details.py).
+function ivEvent(g) {
+  const dates = g.evs.map(e => e.date).filter(Boolean).sort(), times = g.evs.map(e => e.time).filter(Boolean).sort();
+  const suggested = g.evs.map(evDate).filter(Boolean).sort()[0] || '';
+  const timeText = ivGet(g.key + '.timeText') || ivTime(times[0]);
+  return {
+    key: g.key, name: g.name,
+    title: ivGet(g.key + '.title') || (IV_TEXT[g.key] || [])[1] || g.evs[0].name,
+    hi: ivGet(g.key + '.hi') || (IV_TEXT[g.key] || [])[0] || '',
+    date: dates[0] || suggested, dateSet: dates.length === g.evs.length, timeSet: times.length === g.evs.length,
+    lines: [timeText, ...ivLines(ivGet(g.key + '.lines'))].filter(Boolean),
+    venue: ivLines(ivGet(g.key + '.venue')).length ? ivLines(ivGet(g.key + '.venue')) : ivAutoVenue(g),
+  };
+}
+let ivSig = '';
+function renderInvite() {
+  const groups = ivGroups();
+  const sig = groups.map(g => g.key + ':' + g.evs.map(e => e.id).join(',')).join('|');
+  if (sig !== ivSig) {
+    ivSig = sig;
+    $('#ivFns').innerHTML = groups.length ? groups.map(g => {
+      const multi = g.evs.length > 1, id = `iv-${slug(g.key)}`;
+      return `<details class="group" data-gkey="${esc(id)}" ${isOpen(id, false) ? 'open' : ''}>
+        <summary><span class="grow"><span class="name">${esc(g.name)}</span><span class="sub" data-ivsum="${esc(g.key)}"></span></span><span class="pill" data-ivpill="${esc(g.key)}"></span></summary>
+        <div class="ivbody">
+          <label class="check"><input type="checkbox" data-ivon="${esc(g.key)}"> Show in the wedding video</label>
+          ${g.evs.map((ev, i) => `<div class="grid2">
+            <div class="field"><label for="${id}-d${i}">${multi ? esc(whoseHome(ev)) + ': date' : 'Date'}</label><input id="${id}-d${i}" type="date" data-ivev="${esc(ev.id)}" data-f="date"></div>
+            <div class="field"><label for="${id}-t${i}">${multi ? esc(whoseHome(ev)) + ': start time' : 'Start time'}</label><input id="${id}-t${i}" type="time" data-ivev="${esc(ev.id)}" data-f="time"></div>
+          </div>`).join('')}
+          <div class="field"><label for="${id}-tt">Time line in the video</label><input id="${id}-tt" data-iv="${esc(g.key)}.timeText"><p class="hint">e.g. "Sehrabandi 6:00 PM · Baraat 7:30 PM". Empty: made from the start time.</p></div>
+          <div class="field"><label for="${id}-v">Venue in the video (one line each)</label><textarea id="${id}-v" rows="2" data-iv="${esc(g.key)}.venue"></textarea></div>
+          <div class="field"><label for="${id}-l">Other lines, e.g. dress code (one per line)</label><textarea id="${id}-l" rows="2" data-iv="${esc(g.key)}.lines" placeholder="e.g. Dress code: Yellow"></textarea></div>
+          <div class="grid2">
+            <div class="field"><label for="${id}-ti">Title</label><input id="${id}-ti" data-iv="${esc(g.key)}.title"></div>
+            <div class="field"><label for="${id}-hi">Hindi heading</label><input id="${id}-hi" data-iv="${esc(g.key)}.hi"></div>
+          </div>
+        </div>
+      </details>`;
+    }).join('') : '<p class="empty">No functions yet. Add them in the Functions tab.</p>';
+  }
+  fillInvite(groups);
+}
+// Values, suggestions and summaries; the field being typed in is left alone.
+function fillInvite(groups = ivGroups()) {
+  const act = document.activeElement;
+  const sugg = { bride: firstName(inf('bride')) || 'Bride', groom: firstName(inf('groom')) || 'Groom' };
+  const byKey = Object.fromEntries(groups.map(g => [g.key, g]));
+  $$('#view-invite [data-info]').forEach(el => { if (el !== act) el.value = inf(el.dataset.info) ?? ''; });
+  $$('#view-invite [data-iv]').forEach(el => {
+    const f = el.dataset.iv, dot = f.indexOf('.');
+    if (dot > 0) {
+      const g = byKey[f.slice(0, dot)], field = f.slice(dot + 1);
+      if (g) {
+        if (field === 'timeText') el.placeholder = ivTime(g.evs.map(e => e.time).filter(Boolean).sort()[0]) || 'e.g. 6:00 PM onwards';
+        if (field === 'venue') el.placeholder = ivAutoVenue(g).join('\n');
+        if (field === 'title') el.placeholder = (IV_TEXT[g.key] || [])[1] || g.evs[0].name;
+        if (field === 'hi') el.placeholder = (IV_TEXT[g.key] || [])[0] || '';
+      }
+    } else if (sugg[f]) el.placeholder = sugg[f];
+    if (el !== act) el.value = ivGet(f) ?? '';
+  });
+  $$('#view-invite [data-ivon]').forEach(el => { el.checked = ivOn(el.dataset.ivon); });
+  $$('#view-invite [data-ivev]').forEach(el => { const ev = evById(el.dataset.ivev); if (ev && el !== act) el.value = ev[el.dataset.f] || ''; });
+  groups.forEach(g => {
+    const e = ivEvent(g), on = ivOn(g.key);
+    const sum = $(`#view-invite [data-ivsum="${CSS.escape(g.key)}"]`), pill = $(`#view-invite [data-ivpill="${CSS.escape(g.key)}"]`);
+    if (sum) sum.textContent = [e.dateSet ? fmtDay(e.date) : `Date not set${e.date ? ` (suggested ${fmtDay(e.date)})` : ''}`, e.lines[0], e.venue[0]].filter(Boolean).join(' · ');
+    if (pill) { pill.className = 'pill ' + (on ? 'ok' : 'pending'); pill.textContent = on ? 'In video' : 'Not in video'; }
+  });
+  const shown = groups.filter(g => ivOn(g.key)).map(ivEvent).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+  const missing = shown.filter(e => !e.dateSet || !e.timeSet).map(e => e.title);
+  $('#ivPreview').innerHTML = (shown.length ? `<ul class="ivprev">${shown.map(e => `<li><span class="name">${esc(e.title)}${e.hi ? ` <span class="muted" style="font-weight:400">· ${esc(e.hi)}</span>` : ''}</span>
+      <span class="sub">${esc([e.date ? fmtDay(e.date) : 'No date', ...e.lines].join(' · '))}</span><span class="sub">${esc(e.venue.join(', '))}</span></li>`).join('')}</ul>`
+    : '<p class="empty">No functions are ticked for the video.</p>') +
+    (missing.length ? `<p class="hint">Still to fix: date or time for ${esc(missing.join(', '))}. Until then the video uses the suggested date.</p>` : '');
 }
 
 /* ---------- SETTINGS ---------- */
@@ -1086,6 +1202,16 @@ function bind() {
       if (k === 'name' && !el.value.trim()) { el.value = ev.name; return; }
       ev[k] = k === 'guests' ? num(el.value) : el.value.trim();
       stamp(ev); changed();
+      return;
+    }
+    if (el.dataset.ivev) { // invite page: a function's date or time, the same field as in Functions
+      const ev = evById(el.dataset.ivev); if (ev) { ev[el.dataset.f] = el.value; stamp(ev); changed(); }
+      return;
+    }
+    if (el.dataset.ivon) { setInfo(`iv.${el.dataset.ivon}.on`, el.checked); changed(); return; }
+    if (el.dataset.iv) {
+      setInfo('iv.' + el.dataset.iv, el.tagName === 'TEXTAREA' ? ivLines(el.value).join('\n') : el.value.trim());
+      changed();
       return;
     }
     if (el.dataset.tdone) { const t = db.tasks.find(x => x.id === el.dataset.tdone); if (t) { t.done = el.checked; stamp(t); changed(); } return; }

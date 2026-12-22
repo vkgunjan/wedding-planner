@@ -24,6 +24,12 @@ A web app that the bride's and the groom's families use together to plan an Indi
   - **Add many** lets you paste a list (`Name, Phone, People, City` on each line) or import a CSV saved from Excel.
   - **Headcount per function** compares the list with the expected numbers. Once the list is complete, tick "Use the guest list for plate counts", and catering follows the real list.
 - **Checklist**: tasks from 12 months before to after the wedding, each with a "do by" date worked out from the wedding date. Filter by family and tick tasks off as they're done.
+- **Invite**: one page with everything the wedding invitation video says.
+  - The couple's names, both sets of parents, who is inviting and an optional RSVP contact.
+  - For each function: whether it appears in the video, its date and start time (the same fields as in Functions; functions held at both homes have one for each home), the time line and venue shown in the video, extra lines such as a dress code, and its title and Hindi heading.
+  - Empty boxes use the grey suggestion. Reception, Sagai, the pre-wedding shoot, Vidaai, Griha pravesh, Chauthari and the bachelor party start unticked.
+  - "What the video will show" previews the schedule and lists the functions still missing a date or time.
+  - The video is made from this page: `tools\.venv\Scripts\python.exe -I tools\wedding_details.py` copies it into the video's text before a render.
 - **Export**: download an Excel file (Summary, Expenses, Functions, Guests and Checklist sheets) or print a budget report.
 
 The starting prices are 2025–26 figures for Patna and other tier-2 cities, taken from vendor listings and wedding price guides (sources are listed in **Settings → About the prices**). They are only a starting point, so replace them with real quotes as you get them. Tilak, salami and household gifts are listed as voluntary gifts, because demanding dowry is illegal under the Dowry Prohibition Act, 1961.
