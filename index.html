@@ -187,7 +187,13 @@ details.group>summary::-webkit-details-marker{display:none}
 details.group>summary:after{content:"▾";color:var(--muted);transition:transform .2s}
 details.group:not([open])>summary:after{transform:rotate(-90deg)}
 details.group>.list{padding:0 10px 6px;border-top:1px solid var(--line)}
-.ivbody{padding:12px 14px 4px;border-top:1px solid var(--line)}
+.ivfn{border:1px solid var(--line);border-radius:12px;padding:12px 14px 2px;margin-bottom:12px}
+.ivhead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ivhead .check{margin:0;font-size:14px;white-space:nowrap}
+.ivnum{flex:none;width:28px;height:28px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+@media (prefers-color-scheme: dark){.ivnum{color:#1a0b0e}}
+.ivoff{display:flex;flex-wrap:wrap;gap:0 18px}
+.linkbtn{border:0;background:none;padding:6px 0 0;color:var(--primary);font-weight:600;font-size:13px;cursor:pointer;text-align:left}
 .ivprev{margin:0;padding:0;list-style:none}
 .ivprev li{padding:8px 0;border-bottom:1px solid var(--line)}
 .ivprev li:last-child{border-bottom:0}
@@ -383,7 +389,7 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
     </form>
     <div class="card">
       <h2>📅 Functions in the video</h2>
-      <p class="hint" style="margin:0 0 12px">Tap a function to fill it in. Functions held at both homes have a date and time for each home.</p>
+      <p class="hint" style="margin:0 0 12px">Fill in each function below. Functions held at both homes have a date and time for each home.</p>
       <div id="ivFns"></div>
     </div>
     <div class="card">
